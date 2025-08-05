@@ -12,7 +12,7 @@ Board::Board() : grid(SIZE, std::vector<char>(SIZE, '.')), squareTypes(SIZE, std
 void Board::initializeSquareTypes() {
     // Triple Word (TW)
     std::vector<std::pair<int, int>> twSquares = {
-        {0,0}, {0,7}, {0,14}, {7,0}, {7,14}, {14,0}, {14,7}, {14,14}
+        {0,0}, {0,7}, {0,14}, {7,0}, {7,14}, {14,0}, {14,7}, {14,14} 
     };
     for (const auto& pos : twSquares) {
         squareTypes[pos.first][pos.second] = SquareType::TW;
