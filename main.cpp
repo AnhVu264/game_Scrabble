@@ -9,7 +9,7 @@
 #include "src/include/Board.h"
 #include "src/include/TileBag.h"
 #include "src/include/Player.h"
-#include "src/include/Dictionary.h"
+#include "src/include/Dictionary.h"    
 
 static void renderBoardLetters(SDL_Renderer* renderer, const Board& board, const TileBag& bag) {
     const auto& g = board.getGrid();
