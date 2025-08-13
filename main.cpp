@@ -1,124 +1,199 @@
+#define SDL_MAIN_HANDLED
+#include <SDL2/SDL.h>
+#include <SDL2/SDL_image.h>
 #include <iostream>
-#include "src/include/Board.h"
-#include "src/include/Dictionary.h"
-#include "src/include/Player.h"
-#include "src/include/TileBag.h"
+#include <vector>
+#include <string>
 
-int main() {
-    Board board;
+#include "src/include/Start.h"
+#include "src/include/Board.h"
+#include "src/include/TileBag.h"
+#include "src/include/Player.h"
+#include "src/include/Dictionary.h"
+
+static void renderBoardLetters(SDL_Renderer* renderer, const Board& board, const TileBag& bag) {
+    const auto& g = board.getGrid();
+    for (int r = 0; r < Board::SIZE; ++r) {
+        for (int c = 0; c < Board::SIZE; ++c) {
+            char ch = g[r][c];
+            if (ch == '.') continue;
+            SDL_Texture* t = bag.getTileTexture(ch);
+            if (!t) continue;
+            SDL_Rect dst{ c * Board::CELL, r * Board::CELL, Board::CELL, Board::CELL };
+            SDL_RenderCopy(renderer, t, nullptr, &dst);
+        }
+    }
+}
+
+int main(int, char**) {
+    // ---------- SDL init ----------
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+        std::cerr << "SDL init failed: " << SDL_GetError() << "\n";
+        return 1;
+    }
+    if ((IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG) == 0) {
+        std::cerr << "IMG init failed: " << IMG_GetError() << "\n";
+        SDL_Quit(); return 1;
+    }
+
+    // Tăng chiều cao cửa sổ để có khu vực rack (720)
+    SDL_Window* window = SDL_CreateWindow(
+        "Scrabble SDL",
+        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        600, 720, SDL_WINDOW_SHOWN
+    );
+    if (!window) {
+        std::cerr << "CreateWindow failed: " << SDL_GetError() << "\n";
+        IMG_Quit(); SDL_Quit(); return 1;
+    }
+    SDL_Renderer* renderer = SDL_CreateRenderer(
+        window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
+    );
+    if (!renderer) {
+        std::cerr << "CreateRenderer failed: " << SDL_GetError() << "\n";
+        SDL_DestroyWindow(window); IMG_Quit(); SDL_Quit(); return 1;
+    }
+
+    // ---------- Start screen ----------
+    {
+        StartScreen start(renderer);
+        bool stay = true;
+        while (stay) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) {
+                if (e.type == SDL_QUIT) {
+                    SDL_DestroyRenderer(renderer);
+                    SDL_DestroyWindow(window);
+                    IMG_Quit(); SDL_Quit();
+                    return 0;
+                }
+                if (e.type == SDL_MOUSEBUTTONDOWN) stay = false;
+            }
+            start.display();
+            SDL_Delay(10);
+        }
+    }
+
+    // ---------- Game init ----------
+    Board board(renderer);         // vẽ board.png 600x600 tại (0,0)
+    TileBag bag(renderer);         // load textures A..Z + tạo túi
+    Player player(600, 720);       // rack nằm dưới
+
     Dictionary dict;
     dict.loadFromFile("dictionary.txt");
-    
-    TileBag tileBag;
-    Player player1, player2;
-    int player1Score = 0, player2Score = 0;
-    int currentPlayer = 1; // 1 hoặc 2
-    
-    // Khởi tạo túi chữ cái cho 2 người chơi
-    player1.drawTiles(tileBag, 7);
-    player2.drawTiles(tileBag, 7);
 
-    std::cout << "=== SCRABBLE GAME - 2 PLAYERS ===\n";
-    std::cout << "Player 1: Red, Player 2: Blue\n\n";
+    // Rút 7 tile ban đầu
+    for (int i = 0; i < 7; ++i) {
+        char ch = bag.drawRandomTile();
+        if (!ch) break;
+        player.addTile(renderer, ch);
+    }
 
-    while (true) {
-        // Hiển thị bảng và thông tin người chơi
-        board.display();
-        
-        Player& currentPlayerObj = (currentPlayer == 1) ? player1 : player2;
-        int& currentScore = (currentPlayer == 1) ? player1Score : player2Score;
-        
-        std::cout << "\n=== PLAYER " << currentPlayer << " TURN ===\n";
-        currentPlayerObj.displayTiles();
-        std::cout << "Player " << currentPlayer << " Score: " << currentScore << std::endl;
-        std::cout << "Player 1 Total: " << player1Score << " | Player 2 Total: " << player2Score << std::endl;
-        
-        std::string word;
-        int x, y, dir;
-        std::cout << "\nEnter the word you want to set (or 'pass' to skip, 'quit' to exit): ";
-        std::cin >> word;
-        
-        if (word == "quit") break;
-        if (word == "pass") {
-            std::cout << "Player " << currentPlayer << " passed their turn.\n";
-            // Chuyển lượt
-            currentPlayer = (currentPlayer == 1) ? 2 : 1;
-            continue;
-        }
-        
-        // Kiểm tra từ có trong từ điển không
-        if (!dict.isValidWord(word)) {
-            std::cout << "Invalid word in dictionary!\n";
-            continue;
-        }
-        
-        std::cout << "Enter x y coordinates (0-14): ";
-        std::cin >> x >> y;
-        std::cout << "Enter direction (0: horizontal, 1: vertical): ";
-        std::cin >> dir;
-        bool horizontal = (dir == 0);
-        
-        // Kiểm tra người chơi có đủ chữ cái không (tính cả chữ cái trên bảng)
-        if (!currentPlayerObj.hasTilesForWordWithBoard(word, board.getGrid(), x, y, horizontal)) {
-            std::cout << "You don't have enough tiles for this word!\n";
-            continue;
-        }
-        
-        if (board.placeWord(word, x, y, horizontal, dict)) {
-            // Tính điểm cho từ vừa đặt
-            int wordScore = board.calculateTotalScore(word, x, y, horizontal);
-            currentScore += wordScore;
-            
-            // Debug tạm thời để kiểm tra điểm
-            std::cout << "DEBUG: Word '" << word << "' score: " << wordScore << std::endl;
-            
-            std::cout << "\n=== SUCCESS! ===\n";
-            std::cout << "Player " << currentPlayer << " placed: " << word << std::endl;
-            std::cout << "Word score: " << wordScore << std::endl;
-            std::cout << "Player " << currentPlayer << " total score: " << currentScore << std::endl;
-            
+    int p1Score = 0, p2Score = 0;
+    int current = 1;
 
-            
-            // Hiển thị các từ vuông góc nếu có
-            std::vector<std::string> perpWords = board.getPerpendicularWords(word, x, y, horizontal);
-            if (!perpWords.empty()) {
-                std::cout << "Perpendicular words formed: ";
-                for (const std::string& perpWord : perpWords) {
-                    std::cout << perpWord << " ";
-                }
-                std::cout << std::endl;
+    // Lưu các chữ vừa đặt trong lượt (để ESC/invalid trả về rack)
+    std::vector<char> tempPlacedLetters;
+
+    bool running = true;
+    SDL_Event e;
+
+    while (running) {
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) running = false;
+
+            // --- Drag & Drop từ rack ---
+            if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
+                player.pickTileAt(e.button.x, e.button.y);
             }
-            
-            // Sử dụng chữ cái từ túi của người chơi (chỉ những chữ cái không có trên bảng)
-            currentPlayerObj.useTilesForWordWithBoard(word, board.getGrid(), x, y, horizontal);
-            // Rút thêm chữ cái để đủ 7 chữ
-            currentPlayerObj.drawTiles(tileBag, 7 - currentPlayerObj.getTileCount());
-            
-            // Hiển thị điểm số cập nhật
-            std::cout << "\n=== SCORE UPDATE ===\n";
-            std::cout << "Player 1: " << player1Score << " | Player 2: " << player2Score << std::endl;
-            
-            // Chuyển lượt
-            currentPlayer = (currentPlayer == 1) ? 2 : 1;
-            
-        } else {
-            std::cout << "Cannot place word at this location!\n";
+            else if (e.type == SDL_MOUSEMOTION) {
+                player.moveDragging(e.motion.x, e.motion.y);
+            }
+            else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
+                if (player.hasDragging()) {
+                    int r, c;
+                    if (board.pixelToCell(e.button.x, e.button.y, r, c)) {
+                        // Thả vào ô board → đặt tạm & bỏ khỏi rack
+                        char L = player.draggingLetter();
+                        if (board.placeTemp(r, c, L)) {
+                            player.removeDraggingFromRack();
+                            tempPlacedLetters.push_back(L);
+                        } else {
+                            // Ô bận → trả về rack
+                            player.returnDraggingToRack();
+                        }
+                    } else {
+                        // Ngoài board → trả về rack
+                        player.returnDraggingToRack();
+                    }
+                }
+            }
+
+            // --- Hotkeys ---
+            if (e.type == SDL_KEYDOWN) {
+                if (e.key.keysym.sym == SDLK_ESCAPE) {
+                    // Hủy lượt: trả chữ về rack & clear temp
+                    board.revertTemp();
+                    for (char L : tempPlacedLetters) {
+                        player.addTile(renderer, L);
+                    }
+                    tempPlacedLetters.clear();
+                }
+
+                if (e.key.keysym.sym == SDLK_RETURN) {
+                    // Chốt lượt: tính điểm & kiểm tra từ điển
+                    int turnScore = 0;
+                    std::vector<std::string> words;
+                    if (board.finalizeMove(dict, turnScore, words)) {
+                        if (current == 1) p1Score += turnScore; else p2Score += turnScore;
+
+                        // Rút bù lên 7
+                        while (player.getCount() < 7) {
+                            char ch = bag.drawRandomTile();
+                            if (!ch) break;
+                            player.addTile(renderer, ch);
+                        }
+
+                        tempPlacedLetters.clear();
+                        std::cout << "[OK] Player " << current << " +" << turnScore << " pts. Words: ";
+                        for (auto& w : words) std::cout << w << " ";
+                        std::cout << "\nP1=" << p1Score << "  P2=" << p2Score << "\n";
+
+                        current = (current == 1 ? 2 : 1);
+                    } else {
+                        // Không hợp lệ → trả chữ về rack & clear temp
+                        board.revertTemp();
+                        for (char L : tempPlacedLetters) {
+                            player.addTile(renderer, L);
+                        }
+                        tempPlacedLetters.clear();
+                        std::cout << "[INVALID] Move rejected.\n";
+                    }
+                }
+            }
         }
+
+        // ---------- Render ----------
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+
+        // board 600x600 (không present)
+        board.display();
+
+        // vẽ các chữ trên lưới
+        renderBoardLetters(renderer, board, bag);
+
+        // vẽ rack dưới
+        player.render(renderer);
+
+        // present cuối frame
+        SDL_RenderPresent(renderer);
+
+        SDL_Delay(10);
     }
-    
-    // Hiển thị kết quả cuối cùng
-    std::cout << "\n=== GAME OVER ===\n";
-    std::cout << "Final Scores:\n";
-    std::cout << "Player 1: " << player1Score << std::endl;
-    std::cout << "Player 2: " << player2Score << std::endl;
-    
-    if (player1Score > player2Score) {
-        std::cout << "Player 1 WINS!\n";
-    } else if (player2Score > player1Score) {
-        std::cout << "Player 2 WINS!\n";
-    } else {
-        std::cout << "It's a TIE!\n";
-    }
-    
+
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    IMG_Quit(); SDL_Quit();
     return 0;
 }

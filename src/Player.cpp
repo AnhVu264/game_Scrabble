@@ -1,144 +1,86 @@
 #include "Player.h"
-#include "TileBag.h"
 #include <iostream>
-#include <algorithm>
-#include <cctype>
+Player::Player(int screenW, int screenH)
+    : screenW(screenW), screenH(screenH),
+      rackY(620), draggingIndex(-1), offsetX(0), offsetY(0) {}
 
-Player::Player() {}
+void Player::addTile(SDL_Renderer* renderer, char letter) {
+    Tile t; // dùng default ctor
+    char up = (letter >= 'a' && letter <= 'z') ? char(letter - 'a' + 'A') : letter;
 
-void Player::drawTiles(TileBag& bag, int count) {
-    while (tiles.size() < 7 && !bag.isEmpty() && count > 0) {
-        tiles.push_back(bag.drawTile());
-        count--;
+    // nếu Tile cũ của bạn có hàm set(renderer, letter, x, y, size)
+    // và bên trong tự load "assets/tile_<LETTER>.png"
+    if (!t.set(renderer, up, 0, 0, 40)) {
+        std::cerr << "[Player] set() failed for letter " << up << "\n";
+    }
+
+    rack.push_back(t);
+    layoutRack();
+}
+
+
+
+void Player::layoutRack() {
+    int n = (int)rack.size();
+    int spacing = 45;
+    int totalW = n * spacing;
+    int startX = (screenW - totalW) / 2;
+    for (int i = 0; i < n; ++i) {
+        rack[i].setPosition(startX + i * spacing, rackY);
     }
 }
 
-bool Player::hasTilesForWord(const std::string& word) const {
-    std::vector<char> availableTiles;
-    for (const auto& tile : tiles) {
-        availableTiles.push_back(tile.letter);
+void Player::render(SDL_Renderer* renderer) {
+    // nền khu vực rack
+    SDL_Rect bar = { 0, rackY - 10, screenW, 110 };
+    SDL_SetRenderDrawColor(renderer, 230,230,230,255);
+    SDL_RenderFillRect(renderer, &bar);
+
+    // vẽ khung slot để dễ debug
+    int n = (int)rack.size();
+    int spacing = 45;
+    int startX = (screenW - n*spacing)/2;
+    SDL_SetRenderDrawColor(renderer, 180,180,180,255);
+    for (int i=0;i<n;i++){
+        SDL_Rect slot{ startX + i*spacing, rackY, 40, 40 };
+        SDL_RenderDrawRect(renderer, &slot);
     }
-    
-    std::string upperWord = word;
-    std::transform(upperWord.begin(), upperWord.end(), upperWord.begin(), ::toupper);
-    
-    for (char c : upperWord) {
-        auto it = std::find(availableTiles.begin(), availableTiles.end(), c);
-        if (it == availableTiles.end()) {
-            return false;
-        }
-        availableTiles.erase(it);
-    }
-    return true;
+
+    // vẽ tile
+    for (auto &t : rack) t.render(renderer);
 }
 
-bool Player::hasTilesForWordWithBoard(const std::string& word, const std::vector<std::vector<char>>& board, int x, int y, bool horizontal) const {
-    std::vector<char> availableTiles;
-    for (const auto& tile : tiles) {
-        availableTiles.push_back(tile.letter);
+bool Player::pickTileAt(int mx, int my) {
+    for (int i = (int)rack.size() - 1; i >= 0; --i) {
+        if (rack[i].hitTest(mx, my)) {
+            draggingIndex = i;
+            offsetX = mx - rack[i].x();
+            offsetY = my - rack[i].y();
+            return true;
+        }
     }
-    
-    std::string upperWord = word;
-    std::transform(upperWord.begin(), upperWord.end(), upperWord.begin(), ::toupper);
-    
-    // Kiểm tra từng ký tự trong từ
-    for (size_t i = 0; i < upperWord.size(); ++i) {
-        char neededChar = upperWord[i];
-        
-        // Tính toán vị trí trên bảng
-        int boardRow, boardCol;
-        if (horizontal) {
-            boardRow = x;
-            boardCol = y + i;
-        } else {
-            boardRow = x + i;
-            boardCol = y;
-        }
-        
-        // Kiểm tra xem có chữ cái đã có trên bảng không
-        if (boardRow >= 0 && boardRow < 15 && boardCol >= 0 && boardCol < 15) {
-            char boardChar = board[boardRow][boardCol];
-            if (boardChar != '.' && boardChar == neededChar) {
-                // Chữ cái này đã có trên bảng, không cần dùng từ túi
-                continue;
-            }
-        }
-        
-        // Chữ cái này cần lấy từ túi
-        auto it = std::find(availableTiles.begin(), availableTiles.end(), neededChar);
-        if (it == availableTiles.end()) {
-            return false;
-        }
-        availableTiles.erase(it);
-    }
-    return true;
+    return false;
 }
 
-void Player::useTilesForWord(const std::string& word) {
-    std::string upperWord = word;
-    std::transform(upperWord.begin(), upperWord.end(), upperWord.begin(), ::toupper);
-    
-    for (char c : upperWord) {
-        auto it = std::find_if(tiles.begin(), tiles.end(), 
-            [c](const Tile& tile) { return tile.letter == c; });
-        if (it != tiles.end()) {
-            tiles.erase(it);
-        }
-    }
+void Player::moveDragging(int mx, int my) {
+    if (draggingIndex < 0) return;
+    rack[draggingIndex].setPosition(mx - offsetX, my - offsetY);
 }
 
-void Player::useTilesForWordWithBoard(const std::string& word, const std::vector<std::vector<char>>& board, int x, int y, bool horizontal) {
-    std::string upperWord = word;
-    std::transform(upperWord.begin(), upperWord.end(), upperWord.begin(), ::toupper);
-    
-    // Chỉ sử dụng chữ cái từ túi cho những ký tự không có trên bảng
-    for (size_t i = 0; i < upperWord.size(); ++i) {
-        char neededChar = upperWord[i];
-        
-        // Tính toán vị trí trên bảng
-        int boardRow, boardCol;
-        if (horizontal) {
-            boardRow = x;
-            boardCol = y + i;
-        } else {
-            boardRow = x + i;
-            boardCol = y;
-        }
-        
-        // Kiểm tra xem có chữ cái đã có trên bảng không
-        if (boardRow >= 0 && boardRow < 15 && boardCol >= 0 && boardCol < 15) {
-            char boardChar = board[boardRow][boardCol];
-            if (boardChar != '.' && boardChar == neededChar) {
-                // Chữ cái này đã có trên bảng, không cần dùng từ túi
-                continue;
-            }
-        }
-        
-        // Chữ cái này cần lấy từ túi
-        auto it = std::find_if(tiles.begin(), tiles.end(), 
-            [neededChar](const Tile& tile) { return tile.letter == neededChar; });
-        if (it != tiles.end()) {
-            tiles.erase(it);
-        }
-    }
+void Player::removeDraggingFromRack() {
+    if (draggingIndex < 0) return;
+    rack.erase(rack.begin() + draggingIndex);
+    draggingIndex = -1;
+    layoutRack();
 }
 
-void Player::displayTiles() const {
-    std::cout << "Your tiles: ";
-    for (const auto& tile : tiles) {
-        std::cout << tile.letter << "(" << tile.value << ") ";
-    }
-    std::cout << std::endl;
+void Player::returnDraggingToRack() {
+    if (draggingIndex < 0) return;
+    layoutRack();   // trả tile đang kéo về layout chuẩn
+    draggingIndex = -1;
 }
 
-std::vector<char> Player::getTiles() const {
-    std::vector<char> result;
-    for (const auto& tile : tiles) {
-        result.push_back(tile.letter);
-    }
-    return result;
+char Player::draggingLetter() const {
+    if (draggingIndex < 0) return '\0';
+    return rack[draggingIndex].letter();
 }
-
-int Player::getTileCount() const {
-    return tiles.size();
-} 

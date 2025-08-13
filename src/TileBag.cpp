@@ -1,40 +1,63 @@
 #include "TileBag.h"
-#include <algorithm>
+#include <iostream>
 #include <ctime>
-#include <stdexcept>
 
-TileBag::TileBag() : rng(std::random_device{}()) {
-    // Khởi tạo túi tile với số lượng và điểm số chuẩn Scrabble (ví dụ)
-    std::vector<std::pair<char, int>> tileData = {
-        {'A', 1}, {'B', 3}, {'C', 3}, {'D', 2}, {'E', 1},
-        {'F', 4}, {'G', 2}, {'H', 4}, {'I', 1}, {'J', 8},
-        {'K', 5}, {'L', 1}, {'M', 3}, {'N', 1}, {'O', 1},
-        {'P', 3}, {'Q', 10}, {'R', 1}, {'S', 1}, {'T', 1},
-        {'U', 1}, {'V', 4}, {'W', 4}, {'X', 8}, {'Y', 4}, {'Z', 10}
-    };
-    // Số lượng mỗi chữ cái (ví dụ, bạn có thể chỉnh lại cho đúng chuẩn)
-    std::vector<int> tileCounts = {
-        9, 2, 2, 4, 12, 2, 3, 2, 9, 1, 1, 4, 2, 6, 8, 2, 1, 6, 4, 6, 4, 2, 2, 1, 2, 1
-    };
-    for (size_t i = 0; i < tileData.size(); ++i) {
-        for (int j = 0; j < tileCounts[i]; ++j) {
-            tiles.emplace_back(tileData[i].first, tileData[i].second);
+static inline char toUpperLetter(char c) {
+    if (c >= 'a' && c <= 'z') return char(c - 'a' + 'A');
+    return c;
+}
+
+TileBag::TileBag(SDL_Renderer* renderer)
+    : renderer(renderer),
+      rng(static_cast<unsigned>(std::time(nullptr))) {
+    // Load toàn bộ texture A..Z một lần
+    for (char c = 'A'; c <= 'Z'; ++c) {
+        textures[c] = loadLetterTexture(c);
+        if (!textures[c]) {
+            std::cerr << "Warning: missing texture for letter " << c << "\n";
         }
     }
-    std::shuffle(tiles.begin(), tiles.end(), rng);
+    // Nạp túi chữ: dùng bản đơn giản (mỗi chữ 2 cái) để test
+    fillBagSimple();
 }
 
-Tile TileBag::drawTile() {
-    if (tiles.empty()) throw std::out_of_range("No more tiles");
-    Tile t = tiles.back();
-    tiles.pop_back();
-    return t;
+TileBag::~TileBag() {
+    for (auto &kv : textures) {
+        if (kv.second) SDL_DestroyTexture(kv.second);
+    }
 }
 
-bool TileBag::isEmpty() const {
-    return tiles.empty();
+SDL_Texture* TileBag::loadLetterTexture(char letter) {
+    letter = toUpperLetter(letter);
+    std::string path = "assets/tile_";
+    path.push_back(letter);
+    path += ".png";
+    SDL_Texture* tex = IMG_LoadTexture(renderer, path.c_str());
+    if (!tex) {
+        std::cerr << "IMG_LoadTexture failed: " << path << " | " << IMG_GetError() << "\n";
+    }
+    return tex;
 }
 
-int TileBag::size() const {
-    return tiles.size();
-} 
+void TileBag::fillBagSimple() {
+    // Đơn giản: mỗi chữ 2 cái để test
+    for (char c = 'A'; c <= 'Z'; ++c) {
+        bag.push_back(c);
+        bag.push_back(c);
+    }
+}
+
+char TileBag::drawRandomTile() {
+    if (bag.empty()) return '\0';
+    std::uniform_int_distribution<int> dist(0, static_cast<int>(bag.size()) - 1);
+    int idx = dist(rng);
+    char ch = bag[idx];
+    bag.erase(bag.begin() + idx);
+    return ch;
+}
+
+SDL_Texture* TileBag::getTileTexture(char letter) const {
+    auto it = textures.find(toUpperLetter(letter));
+    if (it == textures.end()) return nullptr;
+    return it->second;
+}

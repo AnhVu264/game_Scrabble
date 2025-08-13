@@ -1,12 +1,34 @@
+# Compiler
 CXX = g++
 CXXFLAGS = -std=c++11 -I./src/include
-SRC = main.cpp src/TileBag.cpp src/Dictionary.cpp src/Board.cpp src/Player.cpp
+
+# Linker flags
+LDFLAGS = -L/mingw64/lib -lmingw32 -lSDL2main -lSDL2 -lSDL2_image
+
+# Source files
+SRC = main.cpp \
+      src/Board.cpp \
+      src/Player.cpp \
+      src/Start.cpp \
+      src/Tile.cpp \
+      src/TileBag.cpp \
+      src/Dictionary.cpp
+
+# Object files
 OBJ = $(SRC:.cpp=.o)
 
-all: main.exe
+# Output binary
+TARGET = main.exe
 
-main.exe: $(SRC)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+# Build
+all: $(TARGET)
 
+$(TARGET): $(OBJ)
+	$(CXX) -o $@ $^ $(LDFLAGS)
+
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+# Clean
 clean:
-	del /Q *.o *.exe 2>nul || echo No files to delete
+	del /Q $(OBJ) $(TARGET) 2>nul || rm -f $(OBJ) $(TARGET)
