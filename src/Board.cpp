@@ -17,8 +17,8 @@ Board::Board(SDL_Renderer* renderer) : renderer(renderer), boardTexture(nullptr)
         }
     }
     grid.assign(SIZE, std::vector<char>(SIZE, '.'));
-    initializeSquareTypes(); // layout TW/DW/TL/DL
-    initLetterValues();      // điểm chữ
+    initializeSquareTypes();
+    initLetterValues();      
 }
 
 Board::~Board() {
@@ -29,21 +29,18 @@ void Board::display() const {
     if (!renderer || !boardTexture) return;
     SDL_Rect destRect = {0, 0, BOARD, BOARD};
     SDL_RenderCopy(renderer, boardTexture, nullptr, &destRect);
-    // KHÔNG Present ở đây — main sẽ Present 1 lần cuối frame
 }
-
-/* ===================== KÉO-THẢ / CHỐT LƯỢT ===================== */
 
 bool Board::placeTemp(int row, int col, char letter) {
     if (row < 0 || row >= SIZE || col < 0 || col >= SIZE) return false;
-    if (grid[row][col] != '.') return false; // ô đã có chữ cũ
-    // nếu đã đặt tạm chữ khác ở đây, loại ra
+    if (grid[row][col] != '.') return false; 
+
     for (auto it=temp.begin(); it!=temp.end(); ++it) {
         if (it->first==row && it->second==col) { temp.erase(it); break; }
     }
     letter = (char)std::toupper((unsigned char)letter);
-    grid[row][col] = letter;     // tạm “vẽ” lên lưới để render/score
-    temp.emplace_back(row,col);  // ghi lại để biết ô nào là mới đặt trong lượt
+    grid[row][col] = letter;    
+    temp.emplace_back(row,col);  
     return true;
 }
 
@@ -52,19 +49,16 @@ void Board::revertTemp() {
     temp.clear();
 }
 
-// Tính & chốt điểm cho lượt hiện tại (dựa trên các ô temp) + kiểm tra từ điển
 bool Board::finalizeMove(const Dictionary& dict, int& scoreOut, std::vector<std::string>& wordsOut) {
     scoreOut = 0;
     wordsOut.clear();
     if (temp.empty()) return false;
 
-    // Xác định hướng chính: cùng hàng hay cùng cột hay 1 ô (từ 1 chữ)
     bool sameRow=true, sameCol=true;
     int r0=temp[0].first, c0=temp[0].second;
     for (auto&p:temp){ if (p.first!=r0) sameRow=false; if (p.second!=c0) sameCol=false; }
     bool horizontal = sameRow || (!sameCol && temp.size()==1); // đặt 1 ô → tạm lấy ngang
 
-    // Xác định đoạn chỉ số trên trục biến thiên của hướng vừa chọn
     int fixed  = horizontal ? r0 : c0;
     int minIdx = 99, maxIdx = -1;
     for (auto&p:temp){
@@ -73,11 +67,9 @@ bool Board::finalizeMove(const Dictionary& dict, int& scoreOut, std::vector<std:
         maxIdx = std::max(maxIdx, idx);
     }
 
-    // Mở rộng để lấy nguyên từ
     int start = minIdx, end = maxIdx;
     contiguousLine(horizontal, fixed, start, end);
 
-    // Tính điểm & lấy từ chính
     std::string mainWord;
     int mainScore = scoreWordLine(horizontal, fixed, start, end, &dict, &mainWord);
     if (mainScore <= 0 || !dict.isValidWord(mainWord)) {
@@ -87,7 +79,6 @@ bool Board::finalizeMove(const Dictionary& dict, int& scoreOut, std::vector<std:
     wordsOut.push_back(mainWord);
     scoreOut += mainScore;
 
-    // Tính các từ vuông góc qua từng ô mới đặt
     for (auto &p : temp) {
         std::string perpWord;
         int s = scorePerpendicularAt(p.first, p.second, &dict, &perpWord);
@@ -101,12 +92,10 @@ bool Board::finalizeMove(const Dictionary& dict, int& scoreOut, std::vector<std:
         }
     }
 
-    // Chốt lượt: giữ nguyên grid & xoá danh sách temp
     temp.clear();
     return true;
 }
 
-/* ===================== CHẤM ĐIỂM ===================== */
 
 bool Board::contiguousLine(bool horizontal, int fixed, int& start, int& end) const {
     if (horizontal) {
@@ -153,7 +142,6 @@ int Board::scoreWordLine(bool horizontal, int fixed, int start, int end,
 
         int letterScore = lv;
         if (isTempCell(r,c)) {
-            // bonus ô chỉ áp dụng cho chữ mới đặt
             switch (bonus[r][c]) {
                 case DL: letterScore *= 2; break;
                 case TL: letterScore *= 3; break;
@@ -170,13 +158,12 @@ int Board::scoreWordLine(bool horizontal, int fixed, int start, int end,
     return sum * wordMult;
 }
 
-int Board::scorePerpendicularAt(int r, int c, const Dictionary* /*dict*/, std::string* outWord) const {
-    // Ghép từ theo CỘT đi qua (r,c)
+int Board::scorePerpendicularAt(int r, int c, const Dictionary*, std::string* outWord) const {
     int start = r, end = r;
     while (start-1>=0 && grid[start-1][c] != '.') --start;
     while (end+1<SIZE && grid[end+1][c] != '.') ++end;
 
-    if (start==end) return 0; // chỉ 1 chữ → không tạo từ vuông góc
+    if (start==end) return 0; 
 
     int wordMult = 1;
     int sum = 0;
@@ -186,7 +173,6 @@ int Board::scorePerpendicularAt(int r, int c, const Dictionary* /*dict*/, std::s
         int lv = letterVal[std::toupper((unsigned char)ch) - 'A'];
         int letterScore = lv;
 
-        // bonus chỉ áp cho ô mới đặt – chính (r,c)
         if (rr==r) {
             switch (bonus[rr][c]) {
                 case DL: letterScore *= 2; break;
@@ -204,34 +190,27 @@ int Board::scorePerpendicularAt(int r, int c, const Dictionary* /*dict*/, std::s
     return sum * wordMult;
 }
 
-/* ===================== LAYOUT & LETTER VALUES ===================== */
 
-// Layout chuẩn Scrabble (đối xứng). Bonus: N, DL, TL, DW, TW
 void Board::initializeSquareTypes() {
-    // default N
     for (int r=0;r<SIZE;++r) for (int c=0;c<SIZE;++c) bonus[r][c] = N;
 
     auto set = [&](Bonus b, std::initializer_list<std::pair<int,int>> cells){
         for (auto& rc : cells) bonus[rc.first][rc.second] = b;
     };
 
-    // TW – triple word
     set(TW, {{0,0},{0,7},{0,14},{7,0},{7,14},{14,0},{14,7},{14,14}});
 
-    // DW – double word (đường chéo chính + phụ; center (7,7) cũng DW)
     for (int i=1;i<14;++i) {
         bonus[i][i] = DW;
         bonus[i][14-i] = DW;
     }
     bonus[7][7] = DW;
 
-    // TL – triple letter
     set(TL, {
         {1,5},{1,9},{5,1},{5,5},{5,9},{5,13},
         {9,1},{9,5},{9,9},{9,13},{13,5},{13,9}
     });
 
-    // DL – double letter
     set(DL, {
         {0,3},{0,11},{2,6},{2,8},{3,0},{3,7},{3,14},{6,2},{6,6},{6,8},{6,12},
         {7,3},{7,11},
@@ -241,7 +220,6 @@ void Board::initializeSquareTypes() {
 }
 
 void Board::initLetterValues() {
-    // điểm chữ theo Scrabble EN
     int v[26] = {
         /*A*/1,/*B*/3,/*C*/3,/*D*/2,/*E*/1,/*F*/4,/*G*/2,/*H*/4,/*I*/1,/*J*/8,
         /*K*/5,/*L*/1,/*M*/3,/*N*/1,/*O*/1,/*P*/3,/*Q*/10,/*R*/1,/*S*/1,/*T*/1,
@@ -250,7 +228,6 @@ void Board::initLetterValues() {
     for (int i=0;i<26;++i) letterVal[i]=v[i];
 }
 
-/* ===================== CÁC HÀM CŨ – STUB/GIỮ API ===================== */
 bool Board::placeWord(const std::string&, int, int, bool, const Dictionary&) { return false; }
 bool Board::isValidPlacement(const std::string&, int, int, bool, const Dictionary&) const { return false; }
 std::vector<std::string> Board::getPerpendicularWords(const std::string&, int, int, bool) const { return {}; }

@@ -5,11 +5,9 @@ Player::Player(int screenW, int screenH)
       rackY(620), draggingIndex(-1), offsetX(0), offsetY(0) {}
 
 void Player::addTile(SDL_Renderer* renderer, char letter) {
-    Tile t; // dùng default ctor
+    Tile t; 
     char up = (letter >= 'a' && letter <= 'z') ? char(letter - 'a' + 'A') : letter;
 
-    // nếu Tile cũ của bạn có hàm set(renderer, letter, x, y, size)
-    // và bên trong tự load "assets/tile_<LETTER>.png"
     if (!t.set(renderer, up, 0, 0, 40)) {
         std::cerr << "[Player] set() failed for letter " << up << "\n";
     }
@@ -31,12 +29,10 @@ void Player::layoutRack() {
 }
 
 void Player::render(SDL_Renderer* renderer) {
-    // nền khu vực rack
     SDL_Rect bar = { 0, rackY - 10, screenW, 110 };
     SDL_SetRenderDrawColor(renderer, 230,230,230,255);
     SDL_RenderFillRect(renderer, &bar);
 
-    // vẽ khung slot để dễ debug
     int n = (int)rack.size();
     int spacing = 45;
     int startX = (screenW - n*spacing)/2;
@@ -46,7 +42,6 @@ void Player::render(SDL_Renderer* renderer) {
         SDL_RenderDrawRect(renderer, &slot);
     }
 
-    // vẽ tile
     for (auto &t : rack) t.render(renderer);
 }
 
@@ -76,7 +71,7 @@ void Player::removeDraggingFromRack() {
 
 void Player::returnDraggingToRack() {
     if (draggingIndex < 0) return;
-    layoutRack();   // trả tile đang kéo về layout chuẩn
+    layoutRack();   
     draggingIndex = -1;
 }
 

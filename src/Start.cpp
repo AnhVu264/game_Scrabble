@@ -39,7 +39,7 @@ bool StartScreen::handleEvents() {
             isRunning = false;
         }
         if (e.type == SDL_MOUSEBUTTONDOWN) {
-            isRunning = false; // Click chuột để vào game
+            isRunning = false; 
         }
     }
     return isRunning;

@@ -1,4 +1,3 @@
-// Tile.cpp — phiên bản auto-fix working directory
 #include "Tile.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
@@ -9,7 +8,6 @@
 static SDL_Texture* tryLoadTexture(SDL_Renderer* renderer, const std::string& path) {
     SDL_Texture* tex = IMG_LoadTexture(renderer, path.c_str());
     if (!tex) {
-        // chỉ log khi fail, để biết đã thử path nào
         std::cerr << "[Tile] IMG_LoadTexture FAILED: " << path
                   << " | " << IMG_GetError() << "\n";
     }
@@ -38,26 +36,21 @@ bool Tile::set(SDL_Renderer* renderer, char letter, int x, int y, int sizePx_) {
 
     if (tex) { SDL_DestroyTexture(tex); tex = nullptr; }
 
-    // tên file mong muốn: assets/tile_<LETTER>.png
     std::string relFile = std::string("assets/tile_") + ch + ".png";
 
-    // 1) thử working directory hiện tại
     std::vector<std::string> candidates;
     candidates.push_back(relFile);
 
-    // 2) thử base path (thư mục chứa exe) + assets/...
     char* basePathC = SDL_GetBasePath();
     if (basePathC) {
         std::string base(basePathC);
         SDL_free(basePathC);
-        candidates.push_back(joinPath(base, relFile));              // <exe>/assets/...
-        candidates.push_back(joinPath(base, std::string("../") + relFile)); // <exe>/../assets/...
+        candidates.push_back(joinPath(base, relFile));              
+        candidates.push_back(joinPath(base, std::string("../") + relFile)); 
     }
 
-    // 3) thử ../assets khi chạy từ build/
     candidates.push_back(std::string("../") + relFile);
 
-    // Thử lần lượt các path
     for (const auto& p : candidates) {
         tex = tryLoadTexture(renderer, p);
         if (tex) break;
@@ -66,7 +59,7 @@ bool Tile::set(SDL_Renderer* renderer, char letter, int x, int y, int sizePx_) {
     if (!tex) {
         std::cerr << "[Tile] All attempts failed for letter '" << ch << "'. "
                   << "Tile will render as a red box (fallback).\n";
-        return false; // vẫn cho chạy, render() sẽ vẽ ô đỏ
+        return false; 
     }
     return true;
 }
@@ -74,8 +67,7 @@ bool Tile::set(SDL_Renderer* renderer, char letter, int x, int y, int sizePx_) {
 void Tile::render(SDL_Renderer* renderer) const {
     SDL_Rect dst = { posX, posY, sizePx, sizePx };
 
-    // vẽ nền ô (beige) để chữ/ảnh trong suốt không “tàng hình” trên rack
-    SDL_SetRenderDrawColor(renderer, 238, 229, 200, 255); // màu ô gỗ nhạt
+    SDL_SetRenderDrawColor(renderer, 238, 229, 200, 255); 
     SDL_RenderFillRect(renderer, &dst);
     SDL_SetRenderDrawColor(renderer, 160, 140, 120, 255);
     SDL_RenderDrawRect(renderer, &dst);
@@ -83,7 +75,6 @@ void Tile::render(SDL_Renderer* renderer) const {
     if (tex) {
         SDL_RenderCopy(renderer, tex, nullptr, &dst);
     } else {
-        // fallback đỏ nếu chưa load được ảnh
         SDL_SetRenderDrawColor(renderer, 200, 40, 40, 255);
         SDL_RenderFillRect(renderer, &dst);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);

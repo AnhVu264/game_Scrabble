@@ -10,14 +10,12 @@ static inline char toUpperLetter(char c) {
 TileBag::TileBag(SDL_Renderer* renderer)
     : renderer(renderer),
       rng(static_cast<unsigned>(std::time(nullptr))) {
-    // Load toàn bộ texture A..Z một lần
     for (char c = 'A'; c <= 'Z'; ++c) {
         textures[c] = loadLetterTexture(c);
         if (!textures[c]) {
             std::cerr << "Warning: missing texture for letter " << c << "\n";
         }
     }
-    // Nạp túi chữ: dùng bản đơn giản (mỗi chữ 2 cái) để test
     fillBagSimple();
 }
 
@@ -40,7 +38,6 @@ SDL_Texture* TileBag::loadLetterTexture(char letter) {
 }
 
 void TileBag::fillBagSimple() {
-    // Đơn giản: mỗi chữ 2 cái để test
     for (char c = 'A'; c <= 'Z'; ++c) {
         bag.push_back(c);
         bag.push_back(c);

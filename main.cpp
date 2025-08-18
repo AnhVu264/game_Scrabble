@@ -26,7 +26,6 @@ static void renderBoardLetters(SDL_Renderer* renderer, const Board& board, const
 }
 
 int main(int, char**) {
-    // ---------- SDL init ----------
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         std::cerr << "SDL init failed: " << SDL_GetError() << "\n";
         return 1;
@@ -36,7 +35,6 @@ int main(int, char**) {
         SDL_Quit(); return 1;
     }
 
-    // Tăng chiều cao cửa sổ để có khu vực rack (720)
     SDL_Window* window = SDL_CreateWindow(
         "Scrabble SDL",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -54,7 +52,6 @@ int main(int, char**) {
         SDL_DestroyWindow(window); IMG_Quit(); SDL_Quit(); return 1;
     }
 
-    // ---------- Start screen ----------
     {
         StartScreen start(renderer);
         bool stay = true;
@@ -74,15 +71,13 @@ int main(int, char**) {
         }
     }
 
-    // ---------- Game init ----------
-    Board board(renderer);         // vẽ board.png 600x600 tại (0,0)
-    TileBag bag(renderer);         // load textures A..Z + tạo túi
-    Player player(600, 720);       // rack nằm dưới
+    Board board(renderer);         
+    TileBag bag(renderer);        
+    Player player(600, 720);       
 
     Dictionary dict;
     dict.loadFromFile("dictionary.txt");
 
-    // Rút 7 tile ban đầu
     for (int i = 0; i < 7; ++i) {
         char ch = bag.drawRandomTile();
         if (!ch) break;
@@ -92,7 +87,6 @@ int main(int, char**) {
     int p1Score = 0, p2Score = 0;
     int current = 1;
 
-    // Lưu các chữ vừa đặt trong lượt (để ESC/invalid trả về rack)
     std::vector<char> tempPlacedLetters;
 
     bool running = true;
@@ -102,7 +96,6 @@ int main(int, char**) {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) running = false;
 
-            // --- Drag & Drop từ rack ---
             if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
                 player.pickTileAt(e.button.x, e.button.y);
             }
@@ -129,10 +122,8 @@ int main(int, char**) {
                 }
             }
 
-            // --- Hotkeys ---
             if (e.type == SDL_KEYDOWN) {
                 if (e.key.keysym.sym == SDLK_ESCAPE) {
-                    // Hủy lượt: trả chữ về rack & clear temp
                     board.revertTemp();
                     for (char L : tempPlacedLetters) {
                         player.addTile(renderer, L);
@@ -141,13 +132,11 @@ int main(int, char**) {
                 }
 
                 if (e.key.keysym.sym == SDLK_RETURN) {
-                    // Chốt lượt: tính điểm & kiểm tra từ điển
                     int turnScore = 0;
                     std::vector<std::string> words;
                     if (board.finalizeMove(dict, turnScore, words)) {
                         if (current == 1) p1Score += turnScore; else p2Score += turnScore;
 
-                        // Rút bù lên 7
                         while (player.getCount() < 7) {
                             char ch = bag.drawRandomTile();
                             if (!ch) break;
@@ -161,7 +150,6 @@ int main(int, char**) {
 
                         current = (current == 1 ? 2 : 1);
                     } else {
-                        // Không hợp lệ → trả chữ về rack & clear temp
                         board.revertTemp();
                         for (char L : tempPlacedLetters) {
                             player.addTile(renderer, L);
@@ -173,20 +161,15 @@ int main(int, char**) {
             }
         }
 
-        // ---------- Render ----------
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
 
-        // board 600x600 (không present)
         board.display();
 
-        // vẽ các chữ trên lưới
         renderBoardLetters(renderer, board, bag);
 
-        // vẽ rack dưới
         player.render(renderer);
 
-        // present cuối frame
         SDL_RenderPresent(renderer);
 
         SDL_Delay(10);
